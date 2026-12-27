@@ -1,117 +1,116 @@
-# DeepSeek-V4.1-Flash-1214 on 2x RTX PRO 6000 with the n-gram tables on SSD
+# DeepSeek-V4.1-Flash-1214 on 2x RTX PRO 6000 with Engram on SSD
 
 **31,679 tok/s prefill at 128K context and 1,167 tok/s decode with 16 users, on a machine with 128 GB of RAM.**
 
-DeepSeek-V4.1-Flash has about 189 GiB of n-gram (Engram) lookup tables. The model card recommends keeping them in RAM, which takes a host with at least 320 GiB. I don't have that, so mine are read from NVMe while the model runs. This page shows how fast that is and which storage settings I used, in case it helps others with similar RAM limits.
+DeepSeek-V4.1-Flash has about 189 GiB of Engram lookup tables. The model card recommends at least 320 GiB of system RAM for RAM-based Engram. I don't have that, so mine are stored on NVMe instead.
+
+This write-up covers the performance I've achieved and the settings I've found beneficial, in case it helps others with similar RAM constraints.
 
 ## Results
 
-lil-bench 1.7.1, `standard/1` profile. Cards at 600 W with stock clocks. I ran it three times; the table shows the published run and the range across all three. **FLARE's 24 GiB table cache was already warm**, so new text will be slower ([see below](#what-to-expect-in-daily-use)).
+Measured using `lil-bench 1.7.1`, `standard/1` profile, with both GPUs at 600 W and stock clocks. I ran the benchmark three times.
 
-| Test | Published run | Range, 3 runs |
+FLARE's 24 GiB Engram cache was already warm, so unfamiliar text can be slower due to additional SSD reads.
+
+| Test | Published run | Range across 3 runs |
 |---|---:|---:|
-| Prefill, 32K prompt | 30,901 tok/s | 30,624 to 30,901 |
-| **Prefill, 128K prompt** | **31,679 tok/s** | 31,611 to 31,686 |
-| Decode, 1 user | 215.0 tok/s | 207.3 to 215.0 |
-| Decode, 16 users (total) | 1,166.8 tok/s | 1,128.0 to 1,166.8 |
+| Prefill, 32K | 30,901 tok/s | 30,624–30,901 |
+| Prefill, 128K | 31,679 tok/s | 31,611–31,686 |
+| Decode, 1 user | 215.0 tok/s | 207.3–215.0 |
+| Decode, 16 users | 1,166.8 tok/s | 1,128.0–1,166.8 |
 
-- Time to first token was 1.06 s at 32K and 4.14 s at 128K.
-- My run: [`WYpO47HhAP7e`](https://flare.local-inference-lab.ai/bench/runs/WYpO47HhAP7e), with the full launch command, hardware and logs
+Time to first token was 1.06 s at 32K and 4.14 s at 128K.
 
-### Decode at every context length
+[Detailed benchmark results](https://flare.local-inference-lab.ai/bench/runs/WYpO47HhAP7e)
 
-Total tok/s across all users, from the published run:
+### Decode at different context lengths
 
-| Context per user | 1 user | 8 users | 16 users |
+Aggregate throughput in tok/s, from the published run:
+
+| Context per user | C1 | C8 | C16 |
 |---|---:|---:|---:|
-| Empty | 215.0 | 813.8 | 1,166.8 |
+| 0K | 215.0 | 813.8 | 1,166.8 |
 | 64K | 215.2 | 805.4 | 1,166.5 |
 | 128K | 213.6 | 809.8 | 1,161.2 |
 
-Long context barely slows it down. The KV cache holds 4.13 million tokens, so all 16 users fit at 128K with room to spare. The 8-user results varied most between my three runs, from 781 to 1,101 tok/s.
+Long context barely affects decode throughput in these tests. The KV cache holds 4.13M tokens, allowing all 16 users to run at 128K context with room to spare.
 
-## What to expect in daily use
+C8 showed the most variation across the three runs, ranging from approximately 781 to 1,101 tok/s across the tested context lengths.
 
-The benchmark ran with a warm table cache. Completely new documents need more reads from the SSD. These are my own tests at 500 W, which is how I normally run the cards:
+## Everyday performance
 
-| Test | Result |
+These are additional, workload-specific tests at 500 W, which is how I normally run the cards. They use a different methodology from lil-bench.
+
+| Workload | Result |
 |---|---:|
-| Prefill, completely new text, 64K to 256K | about 17,000 to 20,000 tok/s |
-| Prefill, 256K, tables already cached | about 25,700 tok/s |
-| 16 users writing code (total) | 1,321 tok/s |
-| 16 users writing Danish (total) | 1,085 tok/s |
-| 1 user writing code | 313 to 382 tok/s |
-| 1 user writing Danish | 216 to 261 tok/s |
+| Prefill, unfamiliar text, ~58K tokens | 15,057 tok/s |
+| Prefill, unfamiliar text, ~100K tokens | 20,955 tok/s |
+| Prefill, unfamiliar text, ~236K tokens | 18,058 tok/s |
+| Prefill, repeated ~100K prompt, warm Engram | 26,890 tok/s |
+| Prefill, ~236K prompt, later warmed run | 25,692 tok/s |
+| 16 users writing code, sustained aggregate | 1,321 tok/s |
+| 16 users writing Danish, sustained aggregate | 1,085 tok/s |
+| Single-user code, sustained | 313 tok/s |
+| Single-user Danish, per-request decode | 261 tok/s |
 
-Code is faster because the model's built-in draft tokens (MTP) are accepted more often.
+Code generation tends to be faster, consistent with the higher MTP acceptance observed during testing.
 
 ## Hardware and software
 
-| Part | Used here |
+| Component | Configuration |
 |---|---|
-| GPUs | 2x RTX PRO 6000 Blackwell Workstation, 96 GB each, PCIe 5.0 x16, no NVLink |
-| CPU | Threadripper PRO 7965WX, 24 cores |
-| RAM | 128 GB DDR5 ECC (123 GiB usable) |
-| Table storage | ZFS mirror of 2x Kingston KC3000 4 TB |
+| GPUs | 2x RTX PRO 6000 Blackwell Workstation, 96 GB each |
+| GPU connectivity | PCIe 5.0 x16, no NVLink |
+| CPU | AMD Threadripper PRO 7965WX, 24 cores |
+| RAM | 128 GB DDR5 ECC |
+| Storage | 2x Kingston KC3000 4 TB, ZFS mirror |
 | OS | Ubuntu, kernel 7.0 |
 | NVIDIA driver | 595.99.02, open kernel modules |
 | Engine | FLARE 0.7.11 |
-| Model | [DeepSeek-V4.1-Flash-1214-BVT33-PAIR8K-2.60bpw-FLARE](https://huggingface.co/local-inference-lab/DeepSeek-V4.1-Flash-1214-BVT33-PAIR8K-2.60bpw-FLARE), revision `9288ceff2e3c` |
+| Model | [DeepSeek-V4.1-Flash-1214-BVT33-PAIR8K-2.60bpw-FLARE](https://huggingface.co/local-inference-lab/DeepSeek-V4.1-Flash-1214-BVT33-PAIR8K-2.60bpw-FLARE) |
+| Model revision | `9288ceff2e3c` |
 
-## Setup
-
-The storage settings at a glance:
+## Storage optimisations
 
 | Setting | Value |
 |---|---|
-| ZFS `recordsize` for the tables | 16K (default: 128K) |
-| ZFS `primarycache` | `metadata` |
+| ZFS `recordsize` | 16K (default: 128K) |
+| ZFS `primarycache` | metadata |
 | ZFS `compression` | off |
+| ZFS `atime` | off |
 | ZFS ARC limit | 16 GiB |
 | `zfs_vdev_sync_read_max_active` | 64 (default: 10) |
-| FLARE table cache | 24 GiB |
-| FLARE table workers | 8 |
+| FLARE Engram cache | 24 GiB |
+| FLARE Engram workers | 8 |
 
-Increasing FLARE's table workers to 8 and the ZFS synchronous read queue from 10 to 64 were particularly beneficial for SSD throughput.
+### ZFS recordsize
 
-### 1. Put the tables on their own ZFS dataset
+Create a dedicated ZFS dataset with a 16K recordsize and copy the Engram tables to it. Make FLARE read the tables from the new dataset.
 
-This was the most important step. The engine does many small random lookups, and ZFS's default 128K records make it read far more than it needs. I measured up to about 45x.
+Copying is necessary because changing the recordsize does not rewrite existing data.
 
-```bash
-sudo zfs create \
-  -o recordsize=16K \
-  -o primarycache=metadata \
-  -o compression=off \
-  -o atime=off \
-  -o mountpoint=/tank/engram-16k \
-  tank/engram-16k
-```
+Engram performs many small random lookups, so large ZFS records can cause significant read amplification.
 
-`primarycache=metadata` stops ZFS from keeping a second copy of the data in RAM, since FLARE has its own cache.
+Using `primarycache=metadata` avoids unnecessary duplication of cached table data between ZFS ARC and FLARE's own cache.
 
-Copy these four files (about 183 GiB) to the dataset, keeping the folder structure. Copy them after creating it, because `recordsize` only applies to newly written files:
+### ZFS read queue
 
-```text
-weights/shard-00/engram-0-weights.safetensors
-weights/shard-00/engram-1-weights.safetensors
-weights/shard-01/engram-0-weights.safetensors
-weights/shard-01/engram-1-weights.safetensors
-```
-
-Then make the copies appear at the original paths. I use read-only bind mounts into the container.
-
-### 2. Let ZFS read more in parallel
-
-The default is 10 synchronous reads at a time per disk. I use 64:
+Increasing the synchronous read queue depth from 10 to 64 was particularly beneficial for SSD throughput.
 
 ```bash
 echo 64 | sudo tee /sys/module/zfs/parameters/zfs_vdev_sync_read_max_active
 ```
 
-This lasts until reboot. To keep it, add `options zfs zfs_vdev_sync_read_max_active=64` to a file in `/etc/modprobe.d/`, and rebuild the initramfs if ZFS loads from it.
+To make the queue setting and ARC limit persistent, add the following to a ZFS configuration file in `/etc/modprobe.d/`:
 
-### 3. Start FLARE with the tables on disk
+```text
+options zfs zfs_vdev_sync_read_max_active=64
+options zfs zfs_arc_max=17179869184
+```
+
+Rebuild the initramfs if ZFS loads from it.
+
+## FLARE configuration
 
 ```bash
 export CUDA_DEVICE_ORDER=PCI_BUS_ID
@@ -132,45 +131,55 @@ flare run /models/ds41-flash-1214/model.safetensors \
   --no-advertise
 ```
 
-- **`--bypass-performance-check`:** FLARE's host check fails on my machine, so I skip it. Try without it first.
-- **Docker:** FLARE needs `io_uring`, which Docker's default seccomp profile blocks. I use a custom profile that allows it.
-- **Prefix cache:** `0` turns off the RAM copy of the prefix cache, leaving that memory for the tables.
+Notes:
 
-## What each change gave
+- `--bypass-performance-check` is needed on my setup because FLARE's host performance check fails. Try without it first.
+- When using Docker, make sure the seccomp profile allows the `io_uring` operations required by FLARE.
+- `--prefix-cache-memory 0` disables warm host-memory retention of prefix checkpoints and prepared inputs, leaving more RAM available for Engram.
 
-Time to first token on text the engine had not seen before, at 500 W:
+## Impact of the storage optimisations
 
-| Change | Prompt | Before | After |
-|---|---|---:|---:|
-| Tables moved from 128K to 16K records | 74K | 41 s | 16 s |
-| 24G cache, 8 workers and ZFS read queue of 64 | 64K | 9.2 s | 3.8 s |
-| Same three changes | 256K | 31.5 s | 13.1 s |
+Time to first token during earlier exploratory tests with a 250K-token prompt:
 
-The last two rows show the cache, workers and read queue changed together. In my testing, the workers and the read queue were particularly beneficial, but this table doesn't split out their individual effect. The first row was measured on FLARE 0.7.8 and the others on 0.7.11, so the rows shouldn't be combined.
+| Configuration | TTFT |
+|---|---:|
+| ZFS 4K recordsize | 37.0 s |
+| ZFS 16K recordsize | 30.7 s |
+| ZFS 16K with 8 Engram workers | 25.8 s |
+| ZFS synchronous read queue: 10 | 25.8 s |
+| ZFS synchronous read queue: 16 | 19.5 s |
+| ZFS synchronous read queue: 32 | 13.6 s |
+| ZFS synchronous read queue: 64 | 12.3 s |
 
-## What didn't help
+The 16K recordsize performed better than 4K on my setup. Increasing Engram workers and the synchronous read queue also made a significant difference.
 
-- **Filling the table cache in advance:** 3 million tokens of real text took the cache from 33% to 75% full. Long document prompts went from 20,400 to 24,300 tok/s, but decode didn't change. It wasn't worth adding to every startup.
-- **Raising the memory clock with `nvidia-smi -cc 1`:** these cards don't support it.
+These were sequential exploratory tests, not repeated benchmarks with independently controlled cache conditions. The results should therefore be treated as tuning observations rather than exact isolated performance gains.
 
-## What limits it now
+## What didn't help much
 
-- **Decode:** neither compute nor memory bandwidth is full. The SSD accounts for only about 6 to 8% of the time. The rest looks like fixed time per step, about 10 to 11 ms with one user.
-- **Prefill:** at 500 W, the power limit. On completely new text, about a quarter of the time is spent waiting for the SSD.
+- **Pre-filling the Engram cache:** Processing 3 million tokens of real text improved subsequent long-document prefill from approximately 20,400 to 24,300 tok/s. However, the decode results showed no consistent improvement. I don't consider it worth doing at every startup.
+- **CUDA clock override (`nvidia-smi -cc 1`):** Not supported on my cards.
+
+## Current bottlenecks
+
+- **Decode:** SSD access does not appear to be the dominant bottleneck once the Engram cache is warm. Profiling suggests that much of the remaining latency comes from overhead per decoding step, although I haven't isolated the exact cause.
+- **Prefill:** The GPUs frequently reach their power limit, even at 600 W. With unfamiliar text, additional SSD reads also affect prefill throughput.
 
 ## Limitations
 
-- This is one machine. The published result is the best of three runs, and all three had a warm table cache.
-- I haven't run the same machine with the tables in RAM, because they don't fit.
-- I only tested ZFS. The 16K record advice is specific to it.
+- This is a single workstation.
+- The published benchmark achieved the highest empty-context C1 and C16 decode throughput across three runs.
+- All three standard benchmarks used a warmed Engram cache.
+- I only tested ZFS, so the recordsize optimisation is specific to that filesystem.
+- Private system identifiers were redacted from the uploaded benchmark metadata. The performance measurements were not changed.
 
 ## Closing notes
 
-There may be a bit more performance to find, but I'm happy with this for now. If you run a similar setup, I'd like to see your numbers.
+I suspect there might still be a bit more performance left to squeeze out, but I'm happy with the results for now.
 
-## Credits
+Hopefully this is useful to others running this model with similar RAM constraints.
 
-Thanks to [Local Inference Lab](https://huggingface.co/local-inference-lab) for the model build, lil-bench and the results database. Great work!
+Great work by the [Local Inference Lab](https://huggingface.co/local-inference-lab) team!
 
 ## License
 
