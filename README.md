@@ -2,9 +2,7 @@
 
 **31,679 tok/s prefill at 128K context and 1,167 tok/s decode with 16 users, on a machine with 128 GB of RAM.**
 
-DeepSeek-V4.1-Flash has about 189 GiB of Engram lookup tables. The model card recommends at least 320 GiB of system RAM for RAM-based Engram. I don't have that, so mine are stored on NVMe instead.
-
-This write-up covers the performance I've achieved and the settings I've found beneficial, in case it helps others with similar RAM constraints.
+This write-up covers the performance I've achieved and the settings I've found beneficial.
 
 ## Results
 
