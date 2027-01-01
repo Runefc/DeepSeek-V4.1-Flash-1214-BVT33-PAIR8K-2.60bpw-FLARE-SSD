@@ -2,6 +2,17 @@
 
 **31,679 tok/s prefill at 128K context and 1,167 tok/s decode with 16 users, on a machine with 128 GB of RAM.**
 
+Quality testing
+
+
+GPQA Diamond: 93.9% - Native: 93.4% 
+
+DeepSWE 1.1: 81,4% - Native: 83%
+
+LiveCodeBench v6: 93.5% - Native: 93,1%
+
+
+
 This write-up covers the performance I've achieved and the settings I've found beneficial.
 
 ## Results
