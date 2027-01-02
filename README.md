@@ -1,6 +1,6 @@
 # DeepSeek-V4.1-Flash-1214 on 2x RTX PRO 6000 with Engram on SSD
 
-**31,679 tok/s prefill at 128K context and 1,167 tok/s decode with 16 users, on a machine with 128 GB of RAM.**
+**31,659 tok/s prefill at 128K context and 1,149 tok/s decode with 16 users, on a machine with 128 GB of RAM.**
 
 Quality testing
 
@@ -15,32 +15,34 @@ LiveCodeBench v6: 93.5% - Native: 93,1%
 
 This write-up covers the performance I've achieved and the settings I've found beneficial.
 
+There is a newer build of this model, BVT4.1, which is faster on the same machine. See [my BVT4.1 write-up](https://github.com/Runefc/DeepSeek-V4.1-Flash-1214-BVT4.1-HYB-E4M3-2.54bpw-QAD-FLARE-SSD).
+
 ## Results
 
 Measured using `lil-bench 1.7.1`, `standard/1` profile, with both GPUs at 600 W and stock clocks. I ran the benchmark three times.
 
 FLARE's 24 GiB Engram cache was already warm, so unfamiliar text can be slower due to additional SSD reads.
 
-| Test | Published run | Range across 3 runs |
-|---|---:|---:|
-| Prefill, 32K | 30,901 tok/s | 30,624–30,901 |
-| Prefill, 128K | 31,679 tok/s | 31,611–31,686 |
-| Decode, 1 user | 215.0 tok/s | 207.3–215.0 |
-| Decode, 16 users | 1,166.8 tok/s | 1,128.0–1,166.8 |
+| Test | Average of 3 runs | Published run | Range across 3 runs |
+|---|---:|---:|---:|
+| Prefill, 32K | 30,751 tok/s | 30,901 tok/s | 30,624–30,901 |
+| Prefill, 128K | 31,659 tok/s | 31,679 tok/s | 31,611–31,686 |
+| Decode, 1 user | 210.2 tok/s | 215.0 tok/s | 207.3–215.0 |
+| Decode, 16 users | 1,148.6 tok/s | 1,166.8 tok/s | 1,128.0–1,166.8 |
 
-Time to first token was 1.06 s at 32K and 4.14 s at 128K.
+In the published run, time to first token was 1.06 s at 32K and 4.14 s at 128K.
 
 [Detailed benchmark results](https://flare.local-inference-lab.ai/bench/runs/WYpO47HhAP7e)
 
 ### Decode at different context lengths
 
-Aggregate throughput in tok/s, from the published run:
+Aggregate throughput in tok/s, average of the three runs:
 
 | Context per user | C1 | C8 | C16 |
 |---|---:|---:|---:|
-| 0K | 215.0 | 813.8 | 1,166.8 |
-| 64K | 215.2 | 805.4 | 1,166.5 |
-| 128K | 213.6 | 809.8 | 1,161.2 |
+| 0K | 210.2 | 898.4 | 1,148.6 |
+| 64K | 210.1 | 835.8 | 1,165.2 |
+| 128K | 212.7 | 905.7 | 1,161.4 |
 
 Long context barely affects decode throughput in these tests. The KV cache holds 4.13M tokens, allowing all 16 users to run at 128K context with room to spare.
 
